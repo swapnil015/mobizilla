@@ -53,7 +53,7 @@ func New(d Deps) (http.Handler, *auth.Store) {
 
 	h := httpx.Chain(mux,
 		httpx.RequestID(),
-		httpx.ClientIP(httpx.NewIPResolver(cfg.TrustedProxies)),
+		httpx.ClientIP(httpx.NewIPResolver(cfg.TrustedProxies).WithProxySecret(cfg.ProxySecret)),
 		httpx.Logger(d.Log),
 		httpx.Recover(d.Log),
 		httpx.SecurityHeaders(cfg.Production()),

@@ -25,9 +25,12 @@ type Config struct {
 	CSRFSecretRandom bool // true when generated per process (development only)
 	AllowedOrigins   []string
 	TrustedProxies   []netip.Prefix
-	AnthropicAPIKey  string
-	ChatModel        string
-	Seed             bool
+	// ProxySecret, when set, is shared with the Next.js frontend. Requests carrying it may name the
+	// visitor's address in X-Mobizilla-Client-IP (needed when the frontend runs on Vercel).
+	ProxySecret     []byte
+	AnthropicAPIKey string
+	ChatModel       string
+	Seed            bool
 }
 
 // Production reports whether APP_ENV=production.
@@ -75,6 +78,14 @@ func load(getenv func(string) string) (*Config, error) {
 			errs = append(errs, fmt.Errorf("PORT must be 1-65535"))
 		} else {
 			c.Port = n
+		}
+	}
+
+	if ps := getenv("PROXY_SECRET"); ps != "" {
+		if len(ps) < 32 {
+			errs = append(errs, errors.New("PROXY_SECRET must be at least 32 bytes"))
+		} else {
+			c.ProxySecret = []byte(ps)
 		}
 	}
 

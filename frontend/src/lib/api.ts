@@ -2,6 +2,8 @@
 // The browser never calls this: it goes through /api (proxied by next.config rewrites).
 
 const BASE = (process.env.API_INTERNAL_URL ?? "http://127.0.0.1:8080").replace(/\/$/, "");
+// Shared with the API when it runs on another host (see src/proxy.ts); marks these as our own server-side calls.
+const PROXY_SECRET = process.env.PROXY_SECRET ?? "";
 
 export class ApiUnavailableError extends Error {}
 
@@ -9,7 +11,7 @@ async function get<T>(path: string): Promise<T | null> {
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, {
-      headers: { accept: "application/json" },
+      headers: { accept: "application/json", ...(PROXY_SECRET ? { "x-mobizilla-proxy": PROXY_SECRET } : {}) },
       signal: AbortSignal.timeout(8000),
     });
   } catch {

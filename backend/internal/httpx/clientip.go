@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"crypto/subtle"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -11,11 +12,39 @@ import (
 // then walked from the right, skipping trusted hops, so a client cannot spoof
 // its address by prepending entries.
 type IPResolver struct {
-	trusted []netip.Prefix
+	trusted     []netip.Prefix
+	proxySecret []byte
 }
+
+// Headers set by the Next.js proxy (frontend/src/proxy.ts) when the frontend runs on another host.
+const (
+	ProxySecretHeader = "X-Mobizilla-Proxy"
+	ProxyClientHeader = "X-Mobizilla-Client-IP"
+)
 
 // NewIPResolver builds a resolver for the given trusted proxy prefixes.
 func NewIPResolver(trusted []netip.Prefix) *IPResolver { return &IPResolver{trusted: trusted} }
+
+// WithProxySecret makes the resolver accept the visitor address from the frontend proxy, but only
+// on requests that carry the shared secret.
+func (r *IPResolver) WithProxySecret(secret []byte) *IPResolver {
+	r.proxySecret = secret
+	return r
+}
+
+// Resolve returns the client address. internal is true for the frontend's own server-side calls
+// (shared secret present, no visitor address), which are not rate limited per address.
+func (r *IPResolver) Resolve(req *http.Request) (addr netip.Addr, internal bool) {
+	if len(r.proxySecret) > 0 {
+		if got := req.Header.Get(ProxySecretHeader); got != "" && subtle.ConstantTimeCompare([]byte(got), r.proxySecret) == 1 {
+			if a, ok := parseIP(req.Header.Get(ProxyClientHeader)); ok {
+				return a, false
+			}
+			return r.ClientIP(req), true
+		}
+	}
+	return r.ClientIP(req), false
+}
 
 func (r *IPResolver) isTrusted(a netip.Addr) bool {
 	for _, p := range r.trusted {

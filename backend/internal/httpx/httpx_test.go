@@ -204,3 +204,39 @@ func TestRecoverReturnsGeneric500(t *testing.T) {
 }
 
 func discardLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+func TestProxySecret(t *testing.T) {
+	secret := []byte("0123456789abcdef0123456789abcdef")
+	r := NewIPResolver([]netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}).WithProxySecret(secret)
+	req := func(sec, client string) *http.Request {
+		q := httptest.NewRequest("GET", "/api/products", nil)
+		q.RemoteAddr = "203.0.113.9:4000" // e.g. a Vercel server
+		if sec != "" {
+			q.Header.Set(ProxySecretHeader, sec)
+		}
+		if client != "" {
+			q.Header.Set(ProxyClientHeader, client)
+		}
+		return q
+	}
+	cases := []struct {
+		sec, client string
+		want        string
+		internal    bool
+	}{
+		{string(secret), "198.51.100.7", "198.51.100.7", false}, // visitor forwarded by the frontend
+		{string(secret), "", "203.0.113.9", true},               // the frontend's own server-side call
+		{"wrong-secret-wrong-secret-wrong!", "198.51.100.7", "203.0.113.9", false},
+		{"", "198.51.100.7", "203.0.113.9", false}, // spoofed header without the secret is ignored
+	}
+	for i, c := range cases {
+		got, internal := r.Resolve(req(c.sec, c.client))
+		if got.String() != c.want || internal != c.internal {
+			t.Errorf("case %d: got %s internal=%v, want %s internal=%v", i, got, internal, c.want, c.internal)
+		}
+	}
+	// Without a configured secret the headers mean nothing.
+	if got, internal := NewIPResolver(nil).Resolve(req(string(secret), "198.51.100.7")); got.String() != "203.0.113.9" || internal {
+		t.Errorf("no secret configured: got %s internal=%v", got, internal)
+	}
+}

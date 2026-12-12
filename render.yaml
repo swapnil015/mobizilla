@@ -1,0 +1,31 @@
+# Render Blueprint for the Mobizilla API (Go). The frontend runs on Vercel, the database on Neon.
+# Render asks for the values marked sync: false when you create the Blueprint.
+services:
+  - type: web
+    name: mobizilla-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: BIND_ADDR
+        value: 0.0.0.0
+      # Neon connection string (direct, not pooled), ending in ?sslmode=require
+      - key: DATABASE_URL
+        sync: false
+      # The Vercel site address, e.g. https://mobizilla.vercel.app
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: CSRF_SECRET
+        generateValue: true
+      # Copy this value into Vercel as PROXY_SECRET (see docs/DEPLOY.md).
+      - key: PROXY_SECRET
+        generateValue: true
+      # Loads the sample products, repair prices and FAQs into an empty database. Set to false once real stock is loaded.
+      - key: SEED
+        value: "true"

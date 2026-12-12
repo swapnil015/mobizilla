@@ -40,6 +40,8 @@ npm --prefix frontend run build
 
 ## Before going live
 
+Deployment (Vercel + Render + Neon) is described step by step in [docs/DEPLOY.md](docs/DEPLOY.md).
+
 1. **Fill in the shop details** in `frontend/src/lib/site.ts`: phone number, email, address, WhatsApp number, team
    names and the Academy course fee. They show as `[PHONE NUMBER]` etc. until you do. The course fee also appears
    in `backend/internal/seed/seed.go`.

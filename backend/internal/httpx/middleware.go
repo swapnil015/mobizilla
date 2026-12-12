@@ -17,6 +17,7 @@ type ctxKey int
 const (
 	ctxRequestID ctxKey = iota
 	ctxClientIP
+	ctxInternal
 )
 
 // RequestIDFrom returns the request id stored by the RequestID middleware.
@@ -60,8 +61,12 @@ func RequestID() Middleware {
 func ClientIP(res *IPResolver) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ip := res.ClientIP(r)
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxClientIP, ip)))
+			ip, internal := res.Resolve(r)
+			ctx := context.WithValue(r.Context(), ctxClientIP, ip)
+			if internal {
+				ctx = context.WithValue(ctx, ctxInternal, true)
+			}
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }
@@ -175,6 +180,10 @@ func SecurityHeaders(production bool) Middleware {
 func GlobalRateLimit(l *Limiter) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if internal, _ := r.Context().Value(ctxInternal).(bool); internal {
+				next.ServeHTTP(w, r) // the frontend's own server-side calls
+				return
+			}
 			if err := Check(l, "ip:"+ClientIPFrom(r.Context()).String()); err != nil {
 				WriteError(w, r, err)
 				return

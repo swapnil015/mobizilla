@@ -1,0 +1,5 @@
+scripts/
+*.test
+coverage.out
+.env
+.env.*
